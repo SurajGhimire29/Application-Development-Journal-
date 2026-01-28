@@ -1,0 +1,78 @@
+/* 1. Define Variables First */
+:root[b-qdqaqe0cli] {
+    --bg-color: #f8f9fa;       /* Main background */
+    --surface-color: #ffffff;   /* Top row & Cards */
+    --text-color: #212529;
+    --sidebar-bg: #2c3e50;
+    --border-color: #dee2e6;
+    --hero-gradient: linear-gradient(135deg, #198754 0%, #0d5132 100%);
+}
+
+/* 2. Update Variables for Dark Mode */
+.dark-mode[b-qdqaqe0cli] {
+    --bg-color: #121212;
+    --surface-color: #1e1e1e;
+    --text-color: #e0e0e0;
+    --sidebar-bg: #000000;
+    --border-color: #333333;
+    --hero-gradient: linear-gradient(135deg, #0a3622 0%, #051b11 100%);
+}
+
+/* 3. Apply to Layout */
+.page[b-qdqaqe0cli] {
+    display: flex;
+    flex-direction: row;
+    min-height: 100vh;
+}
+
+.sidebar[b-qdqaqe0cli] {
+    width: 250px;
+    background-color: var(--sidebar-bg); /* Use Variable */
+    flex-shrink: 0;
+    z-index: 10;
+    position: sticky;
+    top: 0;
+    height: 100vh;
+    transition: background-color 0.3s ease;
+}
+
+main[b-qdqaqe0cli] {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    background-color: var(--bg-color); /* Use Variable */
+    transition: background-color 0.3s ease;
+}
+
+.top-row[b-qdqaqe0cli] {
+    height: 3.5rem;
+    background-color: var(--surface-color); /* Use Variable */
+    border-bottom: 1px solid var(--border-color); /* Use Variable */
+    display: flex;
+    align-items: center;
+    padding: 0 1rem;
+    transition: background-color 0.3s ease;
+}
+
+.content[b-qdqaqe0cli] {
+    padding-top: 1.1rem;
+    flex: 1;
+    color: var(--text-color); /* Ensure text follows theme */
+}
+
+/* 4. Global Overrides */
+body[b-qdqaqe0cli] {
+    background-color: var(--bg-color);
+    color: var(--text-color);
+}
+
+.card[b-qdqaqe0cli] {
+    background-color: var(--surface-color) !important;
+    color: var(--text-color) !important;
+    border: 1px solid var(--border-color) !important;
+}
+
+.hero-section[b-qdqaqe0cli] {
+    background: var(--hero-gradient) !important;
+}

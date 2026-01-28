@@ -1,0 +1,289 @@
+@page "/journal"
+@using JournalApp.Models
+@using JournalApp.Services
+@inject DatabaseService DbService
+@inject NavigationManager NavManager
+@inject IJSRuntime JSRuntime
+
+<style>
+    /* Ensures the editor respects your heading sizes even while typing */
+    .rich-editor h1 { font-size: 14px !important; font-weight: bold; }
+    .rich-editor h2 { font-size: 13px !important; font-weight: bold; }
+    .rich-editor h3 { font-size: 12px !important; font-weight: bold; }
+</style>
+
+<div class="welcome-container">
+    <div class="hero-section">
+        <h1>📖 Daily Journal</h1>
+        <p>Capture your thoughts for <strong>@EntryDate.ToLongDateString()</strong> ✍️</p>
+    </div>
+
+    <div class="calendar-card shadow-sm">
+        @if (!string.IsNullOrEmpty(Message))
+        {
+            <div class="alert @(IsError ? "alert-danger" : "alert-success") mb-3 shadow-sm border-0">
+                @(IsError ? "⚠️" : "✅") @Message
+            </div>
+        }
+
+        @* --- Title Row --- *@
+        <div class="row">
+            <div class="col-12 mb-3">
+                <label class="form-label fw-bold">Title 🏷️</label>
+                <input @bind="Title" class="form-control custom-input" placeholder="Give your day a title..." />
+            </div>
+        </div>
+
+        @* --- Updated Mood Section --- *@
+        <div class="row">
+            <div class="col-md-5 mb-3">
+                <label class="form-label fw-bold">Primary Mood ✨ <small class="text-danger">(Required)</small></label>
+                <select class="form-select custom-input" @onchange="OnPrimaryChange">
+                    <option value="">-- Select Category --</option>
+                    <option value="Positive">😊 Positive</option>
+                    <option value="Neutral">😐 Neutral</option>
+                    <option value="Negative">😔 Negative</option>
+                </select>
+            </div>
+            
+            <div class="col-md-7 mb-3">
+                <label class="form-label fw-bold">Secondary Moods <small class="text-muted">(Select any number)</small></label>
+                <div class="p-2 border rounded bg-white shadow-sm" style="min-height: 45px;">
+                    @if (string.IsNullOrEmpty(PrimaryMood))
+                    {
+                        <span class="text-muted small">Please select a primary category...</span>
+                    }
+                    else
+                    {
+                        @foreach (var mood in GetFilteredMoods())
+                        {
+                            <span class="badge @(SelectedSecondaryMoods.Contains(mood) ? GetActiveBadgeClass() : "bg-light text-muted border") me-1 mb-1" 
+                                  style="cursor:pointer;" @onclick="() => ToggleSecondaryMood(mood)">@mood</span>
+                        }
+                    }
+                </div>
+            </div>
+        </div>
+
+        @* --- Tags Section --- *@
+        <div class="mb-3">
+            <label class="form-label fw-bold">Tags #️⃣ <small class="text-muted">(Select or type new ones)</small></label>
+            <div class="input-group mb-2">
+                <input type="text" class="form-control custom-input" placeholder="Add a custom tag..." 
+                       @bind="TagInput" @onkeyup="HandleTagEnter" />
+                <button class="btn btn-outline-primary" @onclick="AddCustomTag">Add</button>
+            </div>
+            
+            <div class="tag-cloud mb-2 p-2 border rounded bg-light" style="max-height: 120px; overflow-y: auto;">
+                @foreach (var tag in PredefinedTags.OrderBy(t => t))
+                {
+                    <span class="badge @(SelectedTags.Contains(tag) ? "bg-primary" : "bg-secondary opacity-50") m-1" 
+                          style="cursor: pointer;" @onclick="() => ToggleTag(tag)">
+                        #@tag
+                    </span>
+                }
+            </div>
+
+            <div class="active-tags">
+                @foreach (var tag in SelectedTags)
+                {
+                    <span class="badge bg-info text-dark me-1">
+                        #@tag <span style="cursor:pointer" @onclick="() => ToggleTag(tag)">×</span>
+                    </span>
+                }
+            </div>
+        </div>
+
+        @* --- Editor Section --- *@
+        <div class="mb-3">
+            <label class="form-label fw-bold">Journal Entry 📝</label>
+            
+            <div class="btn-group mb-2 d-flex w-100 shadow-sm border rounded bg-white">
+                <button type="button" class="btn btn-light border-end" @onclick='() => Format("bold")'><b>B</b></button>
+                <button type="button" class="btn btn-light border-end" @onclick='() => Format("italic")'><i>I</i></button>
+                <button type="button" class="btn btn-light border-end" @onclick='() => Format("underline")'><u>U</u></button>
+                
+                <div class="btn-group position-relative">
+                    <button type="button" class="btn btn-light border-end dropdown-toggle" @onclick="ToggleStyleMenu">
+                        <i class="bi bi-type-h"></i> Style
+                    </button>
+                    
+                    @if (isStyleMenuOpen)
+                    {
+                        <ul class="dropdown-menu show shadow position-absolute" style="top: 100%; left: 0; z-index: 1050; display: block; min-width: 160px;">
+                            <li><button type="button" class="dropdown-item" @onclick='() => ApplyStyle("H1")'><span style="font-size: 14px; font-weight: bold;">Heading 1</span></button></li>
+                            <li><button type="button" class="dropdown-item" @onclick='() => ApplyStyle("H2")'><span style="font-size: 13px; font-weight: bold;">Heading 2</span></button></li>
+                            <li><button type="button" class="dropdown-item" @onclick='() => ApplyStyle("H3")'><span style="font-size: 12px; font-weight: bold;">Heading 3</span></button></li>
+                            <li><hr class="dropdown-divider"></li>
+                            <li><button type="button" class="dropdown-item" @onclick='() => ApplyStyle("P")'>Normal Text</button></li>
+                        </ul>
+                    }
+                </div>
+
+                <button type="button" class="btn btn-light border-end" @onclick="AddLink"><i class="bi bi-link-45deg"></i> Link</button>
+                <button type="button" class="btn btn-light" @onclick='() => Format("insertUnorderedList")'>• List</button>
+            </div>
+            
+            <div id="editor" contenteditable="true" class="form-control custom-input rich-editor" 
+                 style="min-height: 250px; height: auto;" @oninput="UpdateContent"></div>
+        </div>
+
+        <div class="d-grid gap-2">
+            <button class="btn-action shadow" @onclick="SaveEntry" disabled="@IsProcessing">
+                @if (IsProcessing) 
+                { 
+                    <span class="spinner-border spinner-border-sm"></span> <span>Saving...</span> 
+                }
+                else 
+                { 
+                    <span>💾 Save Entry for Today</span> 
+                }
+            </button>
+            <button class="btn btn-link text-decoration-none mt-2" @onclick='() => NavManager.NavigateTo("/calendar")'>📅 View History</button>
+        </div>
+    </div>
+</div>
+
+@code {
+    private string Title { get; set; } = "";
+    private string Content { get; set; } = "";
+    private string PrimaryMood { get; set; } = "";
+    private List<string> SelectedSecondaryMoods = new();
+    private string TagInput { get; set; } = "";
+    private List<string> SelectedTags = new();
+    private DateTime EntryDate { get; set; } = DateTime.Today;
+    private string Message { get; set; } = "";
+    private bool IsError;
+    private bool IsProcessing;
+    private bool isStyleMenuOpen = false;
+
+    private readonly List<string> PositiveOptions = new() { "Happy", "Excited", "Relaxed", "Grateful", "Confident" };
+    private readonly List<string> NeutralOptions = new() { "Calm", "Thoughtful", "Curious", "Nostalgic", "Bored" };
+    private readonly List<string> NegativeOptions = new() { "Sad", "Angry", "Stressed", "Lonely", "Anxious" };
+
+    private readonly List<string> PredefinedTags = new() 
+    { 
+        "Work", "Family", "Health", "Fitness", "Travel", "Food", "Hobby", "Finance", 
+        "Learning", "Ideas", "Gratitude", "Goals", "Productivity", "Dream", "Social",
+        "Home", "Nature", "Relax", "Stressful", "Achievement", "Self-Care", "Books",
+        "Movies", "Music", "Routine", "Weekend", "Project", "Weather", "Pet", "Reflection",
+        "Motivation", "Coding", "Relationship", "Spiritual"
+    };
+
+    private void OnPrimaryChange(ChangeEventArgs e)
+    {
+        PrimaryMood = e.Value?.ToString() ?? "";
+        SelectedSecondaryMoods.Clear(); 
+    }
+
+    private List<string> GetFilteredMoods() => PrimaryMood switch
+    {
+        "Positive" => PositiveOptions,
+        "Neutral" => NeutralOptions,
+        "Negative" => NegativeOptions,
+        _ => new List<string>()
+    };
+
+    private string GetActiveBadgeClass() => PrimaryMood switch
+    {
+        "Positive" => "bg-success",
+        "Neutral" => "bg-secondary",
+        "Negative" => "bg-danger",
+        _ => "bg-primary"
+    };
+
+    private void ToggleSecondaryMood(string mood)
+    {
+        if (SelectedSecondaryMoods.Contains(mood)) SelectedSecondaryMoods.Remove(mood);
+        else SelectedSecondaryMoods.Add(mood);
+    }
+
+    private void ToggleStyleMenu() => isStyleMenuOpen = !isStyleMenuOpen;
+
+    private async Task ApplyStyle(string tag)
+    {
+        await Format("formatBlock", tag);
+        isStyleMenuOpen = false;
+    }
+
+    private void ToggleTag(string tag)
+    {
+        if (SelectedTags.Contains(tag)) SelectedTags.Remove(tag);
+        else if (!SelectedTags.Contains(tag)) SelectedTags.Add(tag);
+    }
+
+    private void AddCustomTag()
+    {
+        if (!string.IsNullOrWhiteSpace(TagInput))
+        {
+            var cleanTag = TagInput.Trim().Replace("#", "");
+            if (!SelectedTags.Contains(cleanTag)) SelectedTags.Add(cleanTag);
+            TagInput = "";
+        }
+    }
+
+    private void HandleTagEnter(KeyboardEventArgs e) { if (e.Key == "Enter") AddCustomTag(); }
+
+    private async Task Format(string command, string value = null) => 
+        await JSRuntime.InvokeVoidAsync("eval", $"document.execCommand('{command}', false, {(value == null ? "null" : $"'{value}'")})");
+
+    private async Task AddLink()
+    {
+        var url = await JSRuntime.InvokeAsync<string>("prompt", "Enter the URL:");
+        if (!string.IsNullOrWhiteSpace(url)) await Format("createLink", url);
+    }
+    
+    private async Task UpdateContent() => 
+        Content = await JSRuntime.InvokeAsync<string>("eval", "document.getElementById('editor').innerHTML");
+
+    private async Task SaveEntry()
+    {
+        await UpdateContent();
+
+        if (string.IsNullOrWhiteSpace(Title) || string.IsNullOrWhiteSpace(Content) || string.IsNullOrWhiteSpace(PrimaryMood))
+        {
+            ShowMessage("Please complete all sections before archiving.", true);
+            return;
+        }
+
+        IsProcessing = true;
+        try
+        {
+            if (DbService.GetEntryByDate(EntryDate.Date) != null)
+            {
+                ShowMessage("An entry already exists for today.", true);
+                IsProcessing = false;
+                return; 
+            }
+
+            var tagString = string.Join(" ", SelectedTags.Select(t => $"#{t}"));
+            var secondaryMoodStr = SelectedSecondaryMoods.Any() ? " | Others: " + string.Join(", ", SelectedSecondaryMoods) : "";
+
+            var entry = new JournalEntry
+            {
+                Title = Title,
+                Content = Content + $"<br/><small class='text-muted'>{tagString}</small>", 
+                PrimaryMood = PrimaryMood + secondaryMoodStr,
+                Category = "Personal",
+                CreatedAt = EntryDate.Date
+            };
+
+            DbService.AddEntry(entry);
+            ShowMessage("Archived successfully.", false);
+            await ClearForm();
+            await Task.Delay(1500);
+            NavManager.NavigateTo("/dashboard");
+        }
+        catch (Exception ex) { ShowMessage("Error: " + ex.Message, true); }
+        finally { IsProcessing = false; }
+    }
+
+    private async Task ClearForm()
+    {
+        Title = ""; Content = ""; PrimaryMood = ""; SelectedTags.Clear(); SelectedSecondaryMoods.Clear();
+        await JSRuntime.InvokeVoidAsync("eval", "document.getElementById('editor').innerHTML = ''");
+        StateHasChanged();
+    }
+
+    private void ShowMessage(string text, bool isError) { Message = text; IsError = isError; StateHasChanged(); }
+}
